@@ -19,7 +19,8 @@ public static class LoggerUtils
     /// </summary>
     /// <param name="file">The file to read the configuration from.</param>
     /// <returns>The loaded LogWrapper configuration.</returns>
-    public static LogConfiguration Configure(string file = "appsettings.json") => Configure(new ConfigurationBuilder().AddJsonFile(file).Build());
+    public static LogConfiguration Configure(string file = "appsettings.json")
+        => Configure(new ConfigurationBuilder().AddJsonFile(file).Build());
 
     /// <summary>
     ///     Configures Serilog with the given configuration.
@@ -42,20 +43,30 @@ public static class LoggerUtils
     /// </summary>
     /// <param name="wrapperConfig">The configuration to read from.</param>
     /// <returns>The loaded LogWrapper configuration.</returns>
-    public static LogConfiguration Configure(LogConfiguration wrapperConfig) => Configure(wrapperConfig, null);
+    public static LogConfiguration Configure(LogConfiguration wrapperConfig)
+        => Configure(wrapperConfig, null);
 
     private static LogConfiguration Configure(LogConfiguration wrapperConfig, IConfiguration? configuration)
     {
         var serilogConfig = new LoggerConfiguration();
 
-        // Setup defaults
-        serilogConfig.MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning);
-        serilogConfig.MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning);
-        serilogConfig.MinimumLevel.Override("System.Net.Http.HttpClient", LogEventLevel.Warning);
-        serilogConfig.MinimumLevel.Override("Microsoft.Extensions.Http.DefaultHttpClientFactory", LogEventLevel.Warning);
+        // Add default values (if not disabled) for common noisy namespaces, if not already set in the configuration
+        var overrides = wrapperConfig.MinimumLevelOverrides ?? [];
+        if (wrapperConfig.NoDefaultMinimumLevelOverrides != true)
+        {
+            overrides.TryAdd("Microsoft.AspNetCore", LogEventLevel.Warning);
+            overrides.TryAdd("Microsoft.EntityFrameworkCore", LogEventLevel.Warning);
+            overrides.TryAdd("System.Net.Http.HttpClient", LogEventLevel.Warning);
+            overrides.TryAdd("Microsoft.Extensions.Http.DefaultHttpClientFactory", LogEventLevel.Warning);
+        }
 
-        wrapperConfig.LogLevel ??= (LogLevels) Enum.Parse(typeof(LogLevels), typeof(LogConfiguration).GetProperty(nameof(LogConfiguration.LogLevel))?.GetCustomAttribute<DefaultValueAttribute>()?.Value?.ToString() ?? nameof(LogLevels.Information));
-        wrapperConfig.Sinks    ??= (LogSinks) Enum.Parse(typeof(LogSinks), typeof(LogConfiguration).GetProperty(nameof(LogConfiguration.Sinks))?.GetCustomAttribute<DefaultValueAttribute>()?.Value?.ToString() ?? nameof(LogSinks.Console));
+        // Setup minimum log levels
+        foreach (var (ns, ll) in overrides)
+            serilogConfig.MinimumLevel.Override(ns, ll);
+
+        // Setup defaults
+        wrapperConfig.LogLevel ??= Enum.Parse<LogLevels>(typeof(LogConfiguration).GetProperty(nameof(LogConfiguration.LogLevel))?.GetCustomAttribute<DefaultValueAttribute>()?.Value?.ToString() ?? nameof(LogLevels.Information));
+        wrapperConfig.Sinks    ??= Enum.Parse<LogSinks>(typeof(LogConfiguration).GetProperty(nameof(LogConfiguration.Sinks))?.GetCustomAttribute<DefaultValueAttribute>()?.Value?.ToString() ?? nameof(LogSinks.Console));
 
         // Setup serilog based on appsettings.json
         if (configuration != null)
@@ -71,7 +82,7 @@ public static class LoggerUtils
                 // Setup serilog based on the wrapper configuration
                 foreach (var configuratorType in Assembly.LoadFile(file)
                                                          .GetTypes()
-                                                         .Where(type => interfaceType.IsAssignableFrom(type) && type is {IsInterface: false, IsAbstract: false}))
+                                                         .Where(type => interfaceType.IsAssignableFrom(type) && type is { IsInterface: false, IsAbstract: false }))
                 {
                     var configurator = (ISerilogConfigurator?) Activator.CreateInstance(configuratorType);
                     if (configurator is not null && wrapperConfig.Sinks.Value.HasFlag(configurator.Sink))

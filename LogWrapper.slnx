@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/.github/workflows/">
+    <File Path=".github/workflows/nuget.yml" />
+  </Folder>
+  <Folder Name="/Docs/">
+    <File Path="LICENSE.txt" />
+    <File Path="README.md" />
+  </Folder>
+  <Project Path="LogWrapper.Host/LogWrapper.Host.csproj" />
+  <Project Path="LogWrapper.Sink.Console/LogWrapper.Sink.Console.csproj" />
+  <Project Path="LogWrapper.Sink.File/LogWrapper.Sink.File.csproj" />
+  <Project Path="LogWrapper/LogWrapper.csproj" />
+</Solution>
