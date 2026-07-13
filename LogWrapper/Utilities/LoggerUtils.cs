@@ -73,15 +73,27 @@ public static class LoggerUtils
             serilogConfig.ReadFrom.Configuration(configuration);
 
         // Force load LogWrapper assemblies, (they are not used directly, so they would never be loaded otherwise)
-        using var process       = Process.GetCurrentProcess();
-        var       exceptions    = new List<(string file, Exception ex)>();
-        var       interfaceType = typeof(ISerilogConfigurator);
-        foreach (var file in Directory.GetFiles(AppContext.BaseDirectory, "LogWrapper.Sink.*.dll"))
+        using var process        = Process.GetCurrentProcess();
+        var       exceptions     = new List<(string file, Exception ex)>();
+        var       interfaceType  = typeof(ISerilogConfigurator);
+        var       sinkAssemblies = Directory.GetFiles(AppContext.BaseDirectory, "LogWrapper.Sink.*.dll").ToList();
+
+        // If no file found add manually (probably single file publish mode?)
+        if (sinkAssemblies.Count <= 0)
+            sinkAssemblies.AddRange(Enum.GetValues<LogSinks>()
+                                        .Where(sink => wrapperConfig.Sinks.Value.HasFlag(sink))
+                                        .Select(sink => $"LogWrapper.Sink.{sink}"));
+
+        // Load all the sink assemblies and configure them
+        foreach (var sinkAssembly in sinkAssemblies)
             try
             {
                 // Setup serilog based on the wrapper configuration
-                foreach (var configuratorType in Assembly.LoadFile(file)
-                                                         .GetTypes()
+                var assembly = Path.IsPathFullyQualified(sinkAssembly)
+                                   ? Assembly.LoadFrom(sinkAssembly)
+                                   : Assembly.Load(new AssemblyName(sinkAssembly));
+
+                foreach (var configuratorType in assembly.GetTypes()
                                                          .Where(type => interfaceType.IsAssignableFrom(type) && type is { IsInterface: false, IsAbstract: false }))
                 {
                     var configurator = (ISerilogConfigurator?) Activator.CreateInstance(configuratorType);
@@ -91,7 +103,7 @@ public static class LoggerUtils
             }
             catch (Exception ex)
             {
-                exceptions.Add((file, ex));
+                exceptions.Add((sinkAssembly, ex));
             }
 
         // If duplicated messages are not allowed, add the simple dedupe filter
@@ -105,7 +117,12 @@ public static class LoggerUtils
         Log.Logger = serilogConfig.CreateLogger();
 
         // Log any exceptions that occurred while loading the sinks
-        exceptions.ForEach(t => Log.Logger.Error(t.ex, "Error loading LogWrapper sink from: {file}.", t.file));
+        exceptions.ForEach(t =>
+        {
+            Log.Logger.Error(t.ex, "Error loading LogWrapper sink from: {file}.", t.file);
+            Debugger.Log(7, "LogWrapper", $"Error loading LogWrapper sink from: {t.file}: {t.ex.Message}");
+            Console.Error.WriteLine($"[LogWrapper] Error loading LogWrapper sink from: {t.file}: {t.ex.Message}");
+        });
 
         return wrapperConfig;
     }
