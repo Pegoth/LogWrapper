@@ -9,12 +9,12 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10
+          dotnet-version: 11
           source-url: https://nuget.pkg.github.com/${{github.repository_owner}}/index.json
         env:
           NUGET_AUTH_TOKEN: ${{secrets.GITHUB_TOKEN}}
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - run: dotnet build -c Release
       - run: dotnet nuget push "**/*.nupkg" --skip-duplicate
